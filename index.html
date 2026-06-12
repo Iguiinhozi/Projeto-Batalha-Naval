@@ -1,0 +1,1001 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Batalha Naval</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #080c10;
+  --surface: #0d1117;
+  --surface2: #161b22;
+  --surface3: #1c2330;
+  --border: rgba(255,255,255,0.06);
+  --border2: rgba(255,255,255,0.12);
+  --text: #e6edf3;
+  --muted: #7d8590;
+  --blue: #58a6ff;
+  --blue-dim: rgba(88,166,255,0.15);
+  --red: #f85149;
+  --red-dim: rgba(248,81,73,0.15);
+  --green: #3fb950;
+  --green-dim: rgba(63,185,80,0.12);
+  --yellow: #d29922;
+  --mono: 'JetBrains Mono', monospace;
+  --hit: #f85149;
+  --miss: #3d444d;
+  --ship: #238636;
+}
+
+html, body { height: 100%; }
+
+body {
+  font-family: 'Inter', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+/* ── HEADER ── */
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem 2rem;
+  border-bottom: 1px solid var(--border);
+  background: rgba(8,12,16,0.9);
+  backdrop-filter: blur(8px);
+  position: sticky; top: 0; z-index: 50;
+}
+
+.logo {
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--muted);
+  letter-spacing: 0.05em;
+}
+.logo span { color: var(--blue); }
+
+#status-bar {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.status-dot {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--green);
+  animation: blink 1.5s ease-in-out infinite;
+}
+.status-dot.red { background: var(--red); animation: none; }
+.status-dot.yellow { background: var(--yellow); }
+
+@keyframes blink {
+  0%,100% { opacity:1; } 50% { opacity:0.3; }
+}
+
+/* ── SCREENS ── */
+.screen { display: none; flex: 1; }
+.screen.active { display: flex; }
+
+/* ── SETUP SCREEN ── */
+#screen-setup {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+  gap: 2rem;
+}
+
+.setup-title {
+  text-align: center;
+}
+.setup-title h1 {
+  font-size: 2rem;
+  font-weight: 300;
+  letter-spacing: -0.03em;
+  margin-bottom: 0.25rem;
+}
+.setup-title p {
+  font-size: 13px;
+  color: var(--muted);
+  font-family: var(--mono);
+}
+
+.setup-panel {
+  background: var(--surface);
+  border: 1px solid var(--border2);
+  border-radius: 12px;
+  padding: 1.5rem;
+  width: 100%;
+  max-width: 360px;
+}
+
+.setup-panel h2 {
+  font-size: 13px;
+  font-family: var(--mono);
+  color: var(--muted);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: 1rem;
+}
+
+/* ── GRID ── */
+.grid-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.grid-row { display: flex; gap: 4px; }
+
+.cell {
+  width: 36px; height: 36px;
+  border-radius: 4px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.1s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-family: var(--mono);
+}
+
+.cell:hover { background: var(--surface3); border-color: var(--border2); transform: scale(1.06); }
+.cell.ship-preview { background: rgba(35,134,54,0.25); border-color: rgba(63,185,80,0.4); }
+.cell.placed { background: var(--ship); border-color: rgba(63,185,80,0.6); }
+.cell.hit { background: var(--hit); border-color: rgba(248,81,73,0.6); cursor: default; }
+.cell.hit::after { content: '✕'; color: rgba(255,255,255,0.8); font-size: 14px; }
+.cell.miss { background: var(--miss); border-color: var(--border); cursor: default; }
+.cell.miss::after { content: '·'; color: var(--muted); font-size: 18px; }
+.cell.sunk { background: #7d1a16; border-color: rgba(248,81,73,0.8); cursor: default; }
+.cell.sunk::after { content: '✕'; color: rgba(255,150,140,0.9); font-size: 14px; }
+.cell.no-attack { cursor: not-allowed; }
+
+/* ── LABELS ── */
+.grid-labels {
+  display: flex;
+  gap: 4px;
+  padding-left: 0;
+  margin-bottom: 2px;
+}
+.grid-label-col {
+  width: 36px;
+  text-align: center;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+}
+.grid-label-row {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+  width: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* ── SHIP LIST ── */
+.ship-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 1rem;
+}
+
+.ship-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+  font-size: 13px;
+}
+
+.ship-item:hover { border-color: var(--border2); background: var(--surface3); }
+.ship-item.selected { border-color: var(--blue); background: var(--blue-dim); }
+.ship-item.placed { border-color: rgba(63,185,80,0.4); background: var(--green-dim); color: var(--muted); cursor: default; }
+
+.ship-name { font-weight: 500; }
+.ship-size {
+  display: flex;
+  gap: 3px;
+}
+.ship-dot {
+  width: 10px; height: 10px;
+  border-radius: 2px;
+  background: var(--muted);
+}
+.ship-item.selected .ship-dot { background: var(--blue); }
+.ship-item.placed .ship-dot { background: var(--green); }
+
+/* ── BUTTONS ── */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0.6rem 1.25rem;
+  border-radius: 6px;
+  font-size: 13px;
+  font-family: 'Inter', sans-serif;
+  font-weight: 500;
+  border: none;
+  cursor: pointer;
+  transition: all 0.15s;
+  letter-spacing: 0.01em;
+}
+
+.btn-primary { background: var(--blue); color: #0d1117; }
+.btn-primary:hover { background: #79c0ff; }
+.btn-primary:disabled { background: var(--surface3); color: var(--muted); cursor: not-allowed; }
+
+.btn-ghost {
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--border2);
+}
+.btn-ghost:hover { color: var(--text); border-color: var(--border2); background: var(--surface2); }
+
+.btn-danger { background: var(--red); color: white; }
+.btn-danger:hover { background: #ff6b6b; }
+
+.btn-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 1rem;
+}
+
+/* ── GAME SCREEN ── */
+#screen-game {
+  flex-direction: column;
+  padding: 1.5rem 2rem;
+  gap: 1.5rem;
+  align-items: center;
+}
+
+.player-turn-banner {
+  width: 100%;
+  max-width: 900px;
+  background: var(--surface);
+  border: 1px solid var(--border2);
+  border-radius: 8px;
+  padding: 0.75rem 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.turn-label {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.turn-name {
+  font-size: 1rem;
+  font-weight: 500;
+  color: var(--blue);
+}
+
+.turn-action {
+  font-size: 12px;
+  color: var(--muted);
+  font-family: var(--mono);
+}
+
+.boards-row {
+  display: flex;
+  gap: 3rem;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.board-section { display: flex; flex-direction: column; gap: 10px; }
+
+.board-title {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.board-tag {
+  font-size: 10px;
+  padding: 2px 8px;
+  border-radius: 100px;
+  border: 1px solid var(--border2);
+  color: var(--muted);
+}
+.board-tag.enemy { border-color: rgba(248,81,73,0.3); color: var(--red); }
+.board-tag.own { border-color: rgba(63,185,80,0.3); color: var(--green); }
+
+/* ── LOG ── */
+.game-log {
+  width: 100%;
+  max-width: 900px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 1rem 1.25rem;
+  font-family: var(--mono);
+  font-size: 12px;
+  min-height: 60px;
+}
+
+.log-line { color: var(--muted); line-height: 1.8; }
+.log-line.hit { color: var(--red); }
+.log-line.miss { color: var(--blue); }
+.log-line.sunk { color: var(--yellow); font-weight: 500; }
+.log-line.info { color: var(--green); }
+
+/* ── PASS SCREEN ── */
+#screen-pass {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5rem;
+  padding: 2rem;
+  text-align: center;
+}
+
+#screen-pass h2 {
+  font-size: 1.5rem;
+  font-weight: 300;
+}
+#screen-pass p {
+  color: var(--muted);
+  font-size: 14px;
+  font-family: var(--mono);
+  max-width: 340px;
+}
+
+/* ── WIN SCREEN ── */
+#screen-win {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5rem;
+  padding: 2rem;
+  text-align: center;
+}
+
+.win-badge {
+  font-size: 3rem;
+  margin-bottom: 0.5rem;
+}
+
+#screen-win h2 {
+  font-size: 2rem;
+  font-weight: 300;
+  letter-spacing: -0.03em;
+}
+
+#screen-win p {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 13px;
+}
+
+.stats-row {
+  display: flex;
+  gap: 1.5rem;
+  margin-top: 0.5rem;
+}
+
+.stat-box {
+  background: var(--surface);
+  border: 1px solid var(--border2);
+  border-radius: 8px;
+  padding: 1rem 1.5rem;
+  min-width: 100px;
+}
+
+.stat-val {
+  font-size: 1.75rem;
+  font-weight: 300;
+  font-family: var(--mono);
+  color: var(--blue);
+}
+
+.stat-label {
+  font-size: 11px;
+  color: var(--muted);
+  font-family: var(--mono);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  margin-top: 2px;
+}
+
+/* ── TRANSITION OVERLAY ── */
+#overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: var(--bg);
+  z-index: 200;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 1rem;
+  text-align: center;
+  padding: 2rem;
+}
+#overlay.show { display: flex; }
+
+#overlay h2 { font-size: 1.5rem; font-weight: 300; }
+#overlay p { color: var(--muted); font-family: var(--mono); font-size: 13px; max-width: 300px; }
+
+/* ── RESPONSIVE ── */
+@media (max-width: 600px) {
+  .cell { width: 30px; height: 30px; }
+  .grid-label-col, .grid-label-row { width: 30px; }
+  header { padding: 0.75rem 1rem; }
+  #screen-game { padding: 1rem; }
+  .boards-row { gap: 2rem; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo"><span>//</span> batalha-naval.js</div>
+  <div id="status-bar">
+    <div class="status-dot" id="status-dot"></div>
+    <span id="status-text">aguardando jogadores</span>
+  </div>
+</header>
+
+<!-- SETUP SCREEN (P1) -->
+<div id="screen-setup" class="screen active">
+  <div class="setup-title">
+    <h1 id="setup-heading">Jogador 1</h1>
+    <p id="setup-sub">posicione seus navios no tabuleiro</p>
+  </div>
+
+  <div style="display:flex; gap:1.5rem; flex-wrap:wrap; justify-content:center; align-items:flex-start;">
+    <!-- GRID -->
+    <div style="display:flex;flex-direction:column;gap:4px;">
+      <div class="grid-labels" id="col-labels-setup"></div>
+      <div id="setup-grid" style="display:flex;flex-direction:column;gap:4px;"></div>
+    </div>
+
+    <!-- SHIP PANEL -->
+    <div class="setup-panel">
+      <h2 id="ship-panel-title">selecione um navio</h2>
+      <div class="ship-list" id="ship-list"></div>
+
+      <div class="btn-row">
+        <button class="btn btn-ghost" id="btn-rotate" onclick="toggleRotate()">↻ Rotacionar</button>
+        <button class="btn btn-ghost" id="btn-random" onclick="randomPlace()">⚄ Aleatório</button>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-primary" id="btn-ready" onclick="playerReady()" disabled>Pronto →</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- PASS DEVICE SCREEN -->
+<div id="screen-pass" class="screen">
+  <div class="win-badge">🔒</div>
+  <h2 id="pass-heading">Passe o dispositivo</h2>
+  <p id="pass-desc">Jogador 1 terminou de posicionar. Passe para o Jogador 2 sem mostrar a tela.</p>
+  <button class="btn btn-primary" onclick="startSetup2()">Jogador 2 — Estou pronto →</button>
+</div>
+
+<!-- GAME SCREEN -->
+<div id="screen-game" class="screen">
+  <div class="player-turn-banner">
+    <div>
+      <div class="turn-label">vez de</div>
+      <div class="turn-name" id="turn-name">Jogador 1</div>
+    </div>
+    <div class="turn-action" id="turn-action">Clique no tabuleiro inimigo para atacar</div>
+    <div id="ships-left" style="font-family:var(--mono);font-size:12px;color:var(--muted);"></div>
+  </div>
+
+  <div class="boards-row">
+    <!-- ENEMY BOARD -->
+    <div class="board-section">
+      <div class="board-title">
+        Tabuleiro inimigo
+        <span class="board-tag enemy">atacar aqui</span>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:4px;">
+        <div class="grid-labels" id="col-labels-enemy"></div>
+        <div id="enemy-grid" style="display:flex;flex-direction:column;gap:4px;"></div>
+      </div>
+    </div>
+
+    <!-- OWN BOARD -->
+    <div class="board-section">
+      <div class="board-title">
+        Seu tabuleiro
+        <span class="board-tag own">seus navios</span>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:4px;">
+        <div class="grid-labels" id="col-labels-own"></div>
+        <div id="own-grid" style="display:flex;flex-direction:column;gap:4px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="game-log" id="game-log">
+    <div class="log-line info">⚓ Jogo iniciado — Jogador 1 ataca primeiro.</div>
+  </div>
+</div>
+
+<!-- WIN SCREEN -->
+<div id="screen-win" class="screen">
+  <div class="win-badge">🏆</div>
+  <h2 id="win-heading">Jogador 1 venceu!</h2>
+  <p id="win-sub">Todos os navios inimigos foram destruídos.</p>
+  <div class="stats-row">
+    <div class="stat-box">
+      <div class="stat-val" id="stat-hits">0</div>
+      <div class="stat-label">acertos</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-val" id="stat-misses">0</div>
+      <div class="stat-label">erros</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-val" id="stat-turns">0</div>
+      <div class="stat-label">turnos</div>
+    </div>
+  </div>
+  <div class="btn-row" style="margin-top:1rem;">
+    <button class="btn btn-primary" onclick="restartGame()">↺ Jogar novamente</button>
+  </div>
+</div>
+
+<!-- PASS TURN OVERLAY -->
+<div id="overlay">
+  <div class="win-badge">👁️</div>
+  <h2 id="overlay-heading">Passe o dispositivo</h2>
+  <p id="overlay-desc">Passe para o adversário sem mostrar o tabuleiro.</p>
+  <button class="btn btn-primary" id="overlay-btn" onclick="confirmPass()">Estou pronto →</button>
+</div>
+
+<script>
+const COLS = ['A','B','C','D','E','F','G','H','I','J'];
+const ROWS = 10;
+const SHIPS_DEF = [
+  { name: 'Porta-aviões', size: 5 },
+  { name: 'Encouraçado', size: 4 },
+  { name: 'Cruzador',    size: 3 },
+  { name: 'Submarino',   size: 3 },
+  { name: 'Destroyer',   size: 2 },
+];
+
+// STATE
+let state = {
+  phase: 'setup1', // setup1 | pass1 | setup2 | game | win
+  players: [
+    { name: 'Jogador 1', board: [], ships: [], placed: [], hits: 0, misses: 0, turns: 0 },
+    { name: 'Jogador 2', board: [], ships: [], placed: [], hits: 0, misses: 0, turns: 0 },
+  ],
+  current: 0, // 0 or 1 — whose turn to attack
+  setupPlayer: 0,
+  selectedShip: null,
+  horizontal: true,
+  shipIdx: 0,
+};
+
+function emptyBoard() {
+  return Array.from({ length: ROWS }, () => Array(ROWS).fill(0));
+}
+
+function initState() {
+  state.players[0].board = emptyBoard();
+  state.players[1].board = emptyBoard();
+  state.players[0].placed = [];
+  state.players[1].placed = [];
+  state.players[0].ships = SHIPS_DEF.map(s => ({ ...s, cells: [], sunk: false }));
+  state.players[1].ships = SHIPS_DEF.map(s => ({ ...s, cells: [], sunk: false }));
+  state.players[0].hits = 0; state.players[0].misses = 0; state.players[0].turns = 0;
+  state.players[1].hits = 0; state.players[1].misses = 0; state.players[1].turns = 0;
+  state.phase = 'setup1';
+  state.setupPlayer = 0;
+  state.selectedShip = null;
+  state.horizontal = true;
+  state.shipIdx = 0;
+  state.current = 0;
+}
+
+// ── BUILD GRID ──
+function buildGrid(containerId, rows, onClick, onHover, onLeave) {
+  const container = document.getElementById(containerId);
+  container.innerHTML = '';
+  for (let r = 0; r < rows; r++) {
+    const rowEl = document.createElement('div');
+    rowEl.className = 'grid-row';
+    const lbl = document.createElement('div');
+    lbl.className = 'grid-label-row';
+    lbl.textContent = r + 1;
+    rowEl.appendChild(lbl);
+    for (let c = 0; c < rows; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.dataset.r = r;
+      cell.dataset.c = c;
+      if (onClick) cell.addEventListener('click', () => onClick(r, c));
+      if (onHover) cell.addEventListener('mouseenter', () => onHover(r, c));
+      if (onLeave) cell.addEventListener('mouseleave', onLeave);
+      rowEl.appendChild(cell);
+    }
+    container.appendChild(rowEl);
+  }
+}
+
+function buildColLabels(id) {
+  const el = document.getElementById(id);
+  el.innerHTML = '';
+  const spacer = document.createElement('div');
+  spacer.style.width = '36px';
+  el.appendChild(spacer);
+  COLS.forEach(c => {
+    const d = document.createElement('div');
+    d.className = 'grid-label-col';
+    d.textContent = c;
+    el.appendChild(d);
+  });
+}
+
+// ── SETUP ──
+function setupScreen(playerIdx) {
+  state.setupPlayer = playerIdx;
+  const p = state.players[playerIdx];
+
+  document.getElementById('setup-heading').textContent = p.name;
+  document.getElementById('setup-sub').textContent = 'posicione seus navios no tabuleiro';
+  document.getElementById('ship-panel-title').textContent = 'selecione um navio';
+
+  buildColLabels('col-labels-setup');
+  buildGrid('setup-grid', ROWS, placeShip, previewShip, clearPreview);
+  renderShipList();
+  renderSetupBoard();
+  checkReadyBtn();
+}
+
+function renderShipList() {
+  const p = state.players[state.setupPlayer];
+  const el = document.getElementById('ship-list');
+  el.innerHTML = '';
+  p.ships.forEach((ship, i) => {
+    const placed = p.placed.includes(i);
+    const selected = state.shipIdx === i && !placed;
+    const div = document.createElement('div');
+    div.className = 'ship-item' + (placed ? ' placed' : selected ? ' selected' : '');
+    div.innerHTML = `
+      <span class="ship-name">${ship.name}</span>
+      <span class="ship-size">${Array(ship.size).fill('<span class="ship-dot"></span>').join('')}</span>
+    `;
+    if (!placed) div.onclick = () => { state.shipIdx = i; renderShipList(); };
+    el.appendChild(div);
+  });
+}
+
+function previewShip(r, c) {
+  clearPreview();
+  const p = state.players[state.setupPlayer];
+  if (p.placed.includes(state.shipIdx)) return;
+  const ship = p.ships[state.shipIdx];
+  if (!ship) return;
+  const cells = getShipCells(r, c, ship.size, state.horizontal);
+  const valid = cells && canPlace(p.board, cells);
+  cells && cells.forEach(([rr, cc]) => {
+    const cell = getSetupCell(rr, cc);
+    if (cell) cell.classList.add(valid ? 'ship-preview' : 'hit');
+  });
+}
+
+function clearPreview() {
+  document.querySelectorAll('#setup-grid .cell').forEach(c => {
+    c.classList.remove('ship-preview', 'hit');
+    if (state.players[state.setupPlayer].board[c.dataset.r][c.dataset.c] === 1) {
+      c.classList.add('placed');
+    }
+  });
+}
+
+function getSetupCell(r, c) {
+  return document.querySelector(`#setup-grid .cell[data-r="${r}"][data-c="${c}"]`);
+}
+
+function getShipCells(r, c, size, horizontal) {
+  const cells = [];
+  for (let i = 0; i < size; i++) {
+    const rr = horizontal ? r : r + i;
+    const cc = horizontal ? c + i : c;
+    if (rr >= ROWS || cc >= ROWS) return null;
+    cells.push([rr, cc]);
+  }
+  return cells;
+}
+
+function canPlace(board, cells) {
+  for (const [r, c] of cells) {
+    if (board[r][c] !== 0) return false;
+    for (let dr = -1; dr <= 1; dr++)
+      for (let dc = -1; dc <= 1; dc++) {
+        const nr = r + dr, nc = c + dc;
+        if (nr >= 0 && nr < ROWS && nc >= 0 && nc < ROWS && board[nr][nc] === 1) return false;
+      }
+  }
+  return true;
+}
+
+function placeShip(r, c) {
+  const p = state.players[state.setupPlayer];
+  if (p.placed.includes(state.shipIdx)) return;
+  const ship = p.ships[state.shipIdx];
+  const cells = getShipCells(r, c, ship.size, state.horizontal);
+  if (!cells || !canPlace(p.board, cells)) return;
+  cells.forEach(([rr, cc]) => p.board[rr][cc] = 1);
+  ship.cells = cells;
+  p.placed.push(state.shipIdx);
+  // advance to next unplaced
+  const next = p.ships.findIndex((_, i) => !p.placed.includes(i));
+  state.shipIdx = next >= 0 ? next : state.shipIdx;
+  renderShipList();
+  renderSetupBoard();
+  checkReadyBtn();
+}
+
+function renderSetupBoard() {
+  const p = state.players[state.setupPlayer];
+  document.querySelectorAll('#setup-grid .cell').forEach(cell => {
+    const r = +cell.dataset.r, c = +cell.dataset.c;
+    cell.className = 'cell' + (p.board[r][c] === 1 ? ' placed' : '');
+  });
+}
+
+function checkReadyBtn() {
+  const p = state.players[state.setupPlayer];
+  const allPlaced = p.placed.length === SHIPS_DEF.length;
+  document.getElementById('btn-ready').disabled = !allPlaced;
+}
+
+function toggleRotate() {
+  state.horizontal = !state.horizontal;
+  const btn = document.getElementById('btn-rotate');
+  btn.textContent = state.horizontal ? '↻ Rotacionar' : '↕ Rotacionar';
+}
+
+function randomPlace() {
+  const p = state.players[state.setupPlayer];
+  p.board = emptyBoard();
+  p.placed = [];
+  p.ships.forEach((ship, i) => {
+    let placed = false;
+    let tries = 0;
+    while (!placed && tries < 200) {
+      tries++;
+      const h = Math.random() > 0.5;
+      const r = Math.floor(Math.random() * ROWS);
+      const c = Math.floor(Math.random() * ROWS);
+      const cells = getShipCells(r, c, ship.size, h);
+      if (cells && canPlace(p.board, cells)) {
+        cells.forEach(([rr, cc]) => p.board[rr][cc] = 1);
+        ship.cells = cells;
+        p.placed.push(i);
+        placed = true;
+      }
+    }
+  });
+  state.shipIdx = 0;
+  renderShipList();
+  renderSetupBoard();
+  checkReadyBtn();
+}
+
+function playerReady() {
+  if (state.setupPlayer === 0) {
+    state.phase = 'pass1';
+    showScreen('screen-pass');
+  } else {
+    startGame();
+  }
+}
+
+function startSetup2() {
+  state.phase = 'setup2';
+  setupScreen(1);
+  showScreen('screen-setup');
+  document.getElementById('setup-heading').textContent = 'Jogador 2';
+}
+
+// ── GAME ──
+function startGame() {
+  state.phase = 'game';
+  state.current = 0;
+  buildColLabels('col-labels-enemy');
+  buildColLabels('col-labels-own');
+  renderGameBoards();
+  updateTurnBanner();
+  showScreen('screen-game');
+}
+
+function renderGameBoards() {
+  const attacker = state.players[state.current];
+  const defender = state.players[1 - state.current];
+
+  // enemy grid (clickable)
+  buildGrid('enemy-grid', ROWS, attackCell, null, null);
+  document.querySelectorAll('#enemy-grid .cell').forEach(cell => {
+    const r = +cell.dataset.r, c = +cell.dataset.c;
+    const val = attacker.board === attacker.board ? defender.board[r][c] : null;
+    // show hits/misses on enemy board
+    const attackMap = attacker.attackMap || (attacker.attackMap = emptyBoard());
+    if (attackMap[r][c] === 'H') {
+      const ship = defender.ships.find(s => s.cells.some(([sr,sc]) => sr===r && sc===c));
+      cell.className = 'cell ' + (ship && ship.sunk ? 'sunk' : 'hit');
+    } else if (attackMap[r][c] === 'M') {
+      cell.className = 'cell miss';
+    } else {
+      cell.className = 'cell';
+      cell.addEventListener('mouseenter', () => cell.style.background = 'var(--surface3)');
+      cell.addEventListener('mouseleave', () => cell.style.background = '');
+    }
+  });
+
+  // own grid (display only)
+  buildGrid('own-grid', ROWS, null, null, null);
+  document.querySelectorAll('#own-grid .cell').forEach(cell => {
+    const r = +cell.dataset.r, c = +cell.dataset.c;
+    const defMap = defender.attackMap || (defender.attackMap = emptyBoard());
+    if (attacker.board[r][c] === 1) {
+      if (defMap[r][c] === 'H') {
+        const ship = attacker.ships.find(s => s.cells.some(([sr,sc]) => sr===r && sc===c));
+        cell.className = 'cell ' + (ship && ship.sunk ? 'sunk' : 'hit');
+      } else {
+        cell.className = 'cell placed';
+      }
+    } else if (defMap[r][c] === 'M') {
+      cell.className = 'cell miss';
+    }
+    cell.style.cursor = 'default';
+  });
+}
+
+function attackCell(r, c) {
+  const attacker = state.players[state.current];
+  const defender = state.players[1 - state.current];
+  attacker.attackMap = attacker.attackMap || emptyBoard();
+
+  if (attacker.attackMap[r][c]) return; // already attacked
+
+  attacker.turns++;
+  const isHit = defender.board[r][c] === 1;
+
+  if (isHit) {
+    attacker.attackMap[r][c] = 'H';
+    attacker.hits++;
+    // check sunk
+    const ship = defender.ships.find(s => s.cells.some(([sr,sc]) => sr===r && sc===c));
+    if (ship && ship.cells.every(([sr,sc]) => attacker.attackMap[sr][sc] === 'H')) {
+      ship.sunk = true;
+      addLog(`💥 ${attacker.name} afundou o ${ship.name} de ${defender.name}!`, 'sunk');
+    } else {
+      addLog(`🎯 ${attacker.name} acertou em ${COLS[c]}${r+1}!`, 'hit');
+    }
+  } else {
+    attacker.attackMap[r][c] = 'M';
+    attacker.misses++;
+    addLog(`🌊 ${attacker.name} errou em ${COLS[c]}${r+1}.`, 'miss');
+  }
+
+  // check win
+  const allSunk = defender.ships.every(s => s.sunk);
+  if (allSunk) {
+    endGame();
+    return;
+  }
+
+  // pass turn
+  state.current = 1 - state.current;
+  showPassOverlay();
+}
+
+function showPassOverlay() {
+  const next = state.players[state.current];
+  document.getElementById('overlay-heading').textContent = `Vez de ${next.name}`;
+  document.getElementById('overlay-desc').textContent = `Passe o dispositivo para ${next.name} sem mostrar o tabuleiro.`;
+  document.getElementById('overlay').classList.add('show');
+}
+
+function confirmPass() {
+  document.getElementById('overlay').classList.remove('show');
+  renderGameBoards();
+  updateTurnBanner();
+}
+
+function updateTurnBanner() {
+  const p = state.players[state.current];
+  const def = state.players[1 - state.current];
+  document.getElementById('turn-name').textContent = p.name;
+  const remaining = def.ships.filter(s => !s.sunk).length;
+  document.getElementById('ships-left').textContent = `${remaining} navio${remaining !== 1 ? 's' : ''} inimigo${remaining !== 1 ? 's' : ''} restante${remaining !== 1 ? 's' : ''}`;
+}
+
+function addLog(msg, type = '') {
+  const log = document.getElementById('game-log');
+  const line = document.createElement('div');
+  line.className = 'log-line ' + type;
+  line.textContent = msg;
+  log.insertBefore(line, log.firstChild);
+  // keep only last 5
+  while (log.children.length > 5) log.removeChild(log.lastChild);
+}
+
+function endGame() {
+  const winner = state.players[state.current];
+  state.phase = 'win';
+  document.getElementById('win-heading').textContent = `${winner.name} venceu!`;
+  document.getElementById('win-sub').textContent = 'Todos os navios inimigos foram destruídos.';
+  document.getElementById('stat-hits').textContent = winner.hits;
+  document.getElementById('stat-misses').textContent = winner.misses;
+  document.getElementById('stat-turns').textContent = winner.turns;
+  updateStatus('fim de jogo', 'red');
+  showScreen('screen-win');
+}
+
+// ── HELPERS ──
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+function updateStatus(text, color = 'green') {
+  document.getElementById('status-text').textContent = text;
+  const dot = document.getElementById('status-dot');
+  dot.className = 'status-dot ' + (color !== 'green' ? color : '');
+}
+
+function restartGame() {
+  initState();
+  setupScreen(0);
+  document.getElementById('game-log').innerHTML = '';
+  state.players[0].attackMap = null;
+  state.players[1].attackMap = null;
+  updateStatus('aguardando jogadores');
+  showScreen('screen-setup');
+}
+
+// ── INIT ──
+initState();
+buildColLabels('col-labels-setup');
+buildGrid('setup-grid', ROWS, placeShip, previewShip, clearPreview);
+renderShipList();
+updateStatus('configurando partida', 'yellow');
+</script>
+</body>
+</html>
